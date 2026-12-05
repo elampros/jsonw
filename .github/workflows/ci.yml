@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install json-c
+        run: sudo apt-get update && sudo apt-get install -y libjson-c-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DJSONW_WERROR=ON
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      # Compiles the library against the headers of json-c 0.11, the version on
+      # CentOS 7, so that an API that only exists in a newer json-c cannot slip in.
+      - name: Check API compatibility with json-c 0.11
+        run: ./scripts/check-api-compat.sh
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install json-c
+        run: sudo apt-get update && sudo apt-get install -y libjson-c-dev
+
+      - name: Configure with ASan and UBSan
+        run: >
+          cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+
+      - name: Build
+        run: cmake --build build-asan
+
+      # Leak detection stays off until BUG-1 is fixed: that bug leaks a reference
+      # on purpose in the test that documents it. See "Known issues" in README.md.
+      - name: Run
+        run: ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ./build-asan/test_json_value
