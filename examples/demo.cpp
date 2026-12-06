@@ -55,6 +55,31 @@ void testCreating() {
     std::cout << "after replace: " << root.toText() << std::endl;
 }
 
+void testAskingForTheType() {
+    JsonValue root = JsonValue::parseFromText(
+        "{ \"name\": \"thermostat-1\", \"port\": 161, \"enabled\": true,"
+        "  \"location\": null }");
+
+    // What a value is, without having to guess and catch:
+    std::cout << "this value is: "
+              << jsonw::describeValueType(root.valueType()) << std::endl;
+    std::cout << "'port' is: "
+              << jsonw::describeValueType(root.valueTypeOf("port")) << std::endl;
+    std::cout << "'location' is: "
+              << jsonw::describeValueType(root.valueTypeOf("location")) << std::endl;
+
+    if (root.valueTypeOf("port") == jsonw::ValueType::Int) {
+        std::cout << "port: " << root.getInt("port") << std::endl;
+    }
+
+    // The type is also in the error message now:
+    try {
+        root.getString("port");
+    } catch (const JsonError& error) {
+        std::cout << "expected error: " << error.what() << std::endl;
+    }
+}
+
 void testReadingArrays() {
     const std::string text =
         "{ \"tags\": [\"indoor\", \"heating\"],"
@@ -262,6 +287,8 @@ int main() {
     testReading();
     std::cout << "--- creating ---" << std::endl;
     testCreating();
+    std::cout << "--- asking for the type ---" << std::endl;
+    testAskingForTheType();
     std::cout << "--- reading arrays ---" << std::endl;
     testReadingArrays();
     std::cout << "--- creating arrays ---" << std::endl;
