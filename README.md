@@ -1,5 +1,10 @@
 # jsonw
 
+[![ci](https://github.com/elampros/jsonw/actions/workflows/ci.yml/badge.svg)](https://github.com/elampros/jsonw/actions/workflows/ci.yml)
+![C++11](https://img.shields.io/badge/C%2B%2B-11-blue)
+![header-only](https://img.shields.io/badge/header--only-yes-blue)
+![json-c](https://img.shields.io/badge/json--c-0.11%2B-blue)
+
 **A header-only C++11 wrapper around [json-c](https://github.com/json-c/json-c).**
 
 One header, no build step, no extra dependencies. You never write
