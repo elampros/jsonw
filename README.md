@@ -80,6 +80,40 @@ int port    = config.getInt("port");                  // throws if missing or no
 int timeout = config.getIntOrDefault("timeout", 30);  // 30 only if "timeout" is absent
 ```
 
+Every message names what was checked, what it found and what it wanted, so it can
+be shown to whoever wrote the file:
+
+```
+key 'port' is a string, but an integer was expected
+key 'location' is null, but a string was expected
+array element 0 is an object, but a string was expected
+key 'port' does not exist
+```
+
+## Asking for the type
+
+When a value may legitimately be one of several types, ask instead of catching:
+
+```cpp
+if (root.valueTypeOf("port") == jsonw::ValueType::Int) {
+    port = root.getInt("port");
+}
+
+std::cout << jsonw::describeValueType(root.valueTypeOf("port"));  // "an integer"
+```
+
+| | |
+|---|---|
+| `valueType()` | the type of this value |
+| `valueTypeOf(key)` | the type of a key's value; throws if the key is missing |
+| `valueTypeAt(index)` | the type of an array element; throws if out of range |
+| `describeValueType(type)` | a name for a message: `"an integer"`, `"a string"`, `"null"` |
+
+`ValueType` is `Null`, `Boolean`, `Int`, `Double`, `String`, `Object` or `Array`.
+It is jsonw's own enum, not json-c's, so it does not change when what is
+underneath does. `Int` covers `getInt`, `getInt64` and `getUnsignedInt32` alike:
+json-c keeps every integer as a signed 64-bit number.
+
 ## Number limits
 
 json-c stores every integer as a signed 64-bit value, and 0.11 has no unsigned
@@ -155,7 +189,6 @@ work. Each id matches a `TT_KNOWN_*` tag in `tests/test_json_value.cpp`.
 | BUG-3 | Strings are truncated at the first embedded NUL, both when written and when read. |
 | BUG-4 | `setDouble` accepts NaN and infinity and writes them out as invalid JSON. |
 | BUG-5 | Anything after the end of a document is ignored, so `{"a":1} garbage` parses without complaint. |
-| BUG-6 | Type errors name neither the expected nor the actual type, which makes them useless in a nested document. |
 | BUG-7 | On json-c 0.11 only, doubles pass through `snprintf("%f")`, so `1e-10` is written as `0.000000`. Fixable with a custom serialiser, which 0.11 supports. |
 
 Missing on purpose for now, to be added: reading and building nested arrays

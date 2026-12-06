@@ -36,11 +36,13 @@ static void testReadingObjects() {
     TT_TRUE("hasKey finds an existing key", device.hasKey("name"));
     TT_TRUE("hasKey rejects a missing key", !device.hasKey("location"));
 
-    TT_THROWS("getString on an int throws", "different type",
+    TT_THROWS("getString on an int throws",
+              "key 'port' is an integer, but a string was expected",
               device.getString("port"));
     TT_THROWS("getInt on a missing key throws", "does not exist",
               device.getInt("location"));
-    TT_THROWS("getObject on an array throws", "different type",
+    TT_THROWS("getObject on an array throws",
+              "key 'a' is an array, but an object was expected",
               JsonValue::parseFromText("{\"a\":[1]}").getObject("a"));
 }
 
@@ -67,9 +69,11 @@ static void testDefaults() {
     TT_EQ("present string wins over the default", std::string("x"),
           root.getStringOrDefault("name", "unknown"));
 
-    TT_THROWS("a present key of the wrong type still throws", "different type",
+    TT_THROWS("a present key of the wrong type still throws",
+              "is a string, but an integer was expected",
               root.getIntOrDefault("name", 30));
-    TT_THROWS("a present null still throws", "different type",
+    TT_THROWS("a present null still throws",
+              "key 'nothing' is null, but an integer was expected",
               root.getIntOrDefault("nothing", 30));
 }
 
@@ -87,8 +91,58 @@ static void testNullAndTypes() {
     TT_TRUE("isNull is true for null", root.isNull("location"));
     TT_TRUE("isNull is false for a real value", !root.isNull("enabled"));
 
-    TT_THROWS("getString on null throws", "different type", root.getString("location"));
-    TT_THROWS("getBool on a number throws", "different type", root.getBool("count"));
+    TT_THROWS("getString on null throws",
+              "key 'location' is null, but a string was expected",
+              root.getString("location"));
+    TT_THROWS("getBool on a number throws",
+              "key 'count' is an integer, but a boolean was expected",
+              root.getBool("count"));
+    TT_THROWS("getDouble on a string names the number it wanted",
+              "key 'where' is a string, but a number was expected",
+              JsonValue::parseFromText("{\"where\":\"here\"}").getDouble("where"));
+}
+
+static void testAskingForTheType() {
+    TT_SECTION("asking for the type");
+
+    JsonValue root = JsonValue::parseFromText(
+        "{ \"name\": \"x\", \"port\": 161, \"ratio\": 2.5, \"on\": true,"
+        "  \"nothing\": null, \"device\": { }, \"tags\": [ \"a\", 1, null ] }");
+
+    TT_TRUE("an object knows it is an object",
+            root.valueType() == jsonw::ValueType::Object);
+    TT_TRUE("an array knows it is an array",
+            root.getArray("tags").valueType() == jsonw::ValueType::Array);
+
+    TT_TRUE("a string key", root.valueTypeOf("name") == jsonw::ValueType::String);
+    TT_TRUE("an int key", root.valueTypeOf("port") == jsonw::ValueType::Int);
+    TT_TRUE("a double key", root.valueTypeOf("ratio") == jsonw::ValueType::Double);
+    TT_TRUE("a boolean key", root.valueTypeOf("on") == jsonw::ValueType::Boolean);
+    TT_TRUE("a null key", root.valueTypeOf("nothing") == jsonw::ValueType::Null);
+    TT_TRUE("an object key", root.valueTypeOf("device") == jsonw::ValueType::Object);
+    TT_TRUE("an array key", root.valueTypeOf("tags") == jsonw::ValueType::Array);
+
+    JsonValue tags = root.getArray("tags");
+    TT_TRUE("a string element", tags.valueTypeAt(0) == jsonw::ValueType::String);
+    TT_TRUE("an int element", tags.valueTypeAt(1) == jsonw::ValueType::Int);
+    TT_TRUE("a null element", tags.valueTypeAt(2) == jsonw::ValueType::Null);
+
+    TT_THROWS("the type of a missing key throws", "does not exist",
+              root.valueTypeOf("location"));
+    TT_THROWS("the type of an element past the end throws", "out of range",
+              tags.valueTypeAt(3));
+    TT_THROWS("valueTypeOf needs an object", "not a JSON object",
+              tags.valueTypeOf("name"));
+    TT_THROWS("valueTypeAt needs an array", "not a JSON array",
+              root.valueTypeAt(0));
+
+    TT_EQ("a type is described for a message", std::string("an integer"),
+          jsonw::describeValueType(jsonw::ValueType::Int));
+    TT_EQ("null is described without an article", std::string("null"),
+          jsonw::describeValueType(jsonw::ValueType::Null));
+
+    TT_THROWS("the type of this value is named too", "value is an array",
+              tags.getString("name"));
 }
 
 static void testWritingObjects() {
@@ -149,7 +203,9 @@ static void testArrays() {
           devices.getObjectAt(0).getString("name"));
 
     TT_THROWS("index past the end throws", "out of range", devices.getObjectAt(5));
-    TT_THROWS("wrong element type throws", "different type", devices.getStringAt(0));
+    TT_THROWS("wrong element type throws",
+              "array element 0 is an object, but a string was expected",
+              devices.getStringAt(0));
     TT_THROWS("arraySize on an object throws", "not a JSON array",
               JsonValue::createEmptyObject().arraySize());
 
@@ -320,22 +376,6 @@ static void testKnownIssues() {
                         JsonValue::parseFromText("{\"a\":1}{\"b\":2}"));
     }
 
-    // BUG-6  error messages name neither the expected nor the actual type, which
-    //        makes them useless in a nested document.
-    {
-        JsonValue root = JsonValue::parseFromText("{ \"port\": 161 }");
-        std::string message;
-        try {
-            root.getString("port");
-        } catch (const JsonError& error) {
-            message = error.what();
-        }
-        TT_KNOWN_TRUE("BUG-6", "the error message names the expected type (string)",
-                      message.find("string") != std::string::npos);
-        TT_KNOWN_TRUE("BUG-6", "the error message names the actual type (int)",
-                      message.find("int") != std::string::npos);
-    }
-
     // BUG-7  doubles lose precision on json-c 0.11, whose serialiser is
     //        snprintf("%f"): 1e-10 becomes 0.000000. This check passes on json-c
     //        0.14+ already; the agreed fix (a custom serialiser) makes it pass on
@@ -355,6 +395,7 @@ int main() {
     testReadingObjects();
     testDefaults();
     testNullAndTypes();
+    testAskingForTheType();
     testWritingObjects();
     testArrays();
     testIntegerRanges();

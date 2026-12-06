@@ -29,6 +29,34 @@ public:
         : std::runtime_error(message) {}
 };
 
+// The type of a JSON value. json-c stores every integer as a signed 64-bit
+// number, so Int covers getInt, getInt64 and getUnsignedInt32 alike, and Double
+// is the type of a number that was written with a fractional part or an exponent.
+enum class ValueType {
+    Null,
+    Boolean,
+    Int,
+    Double,
+    String,
+    Object,
+    Array
+};
+
+// A readable name for a type, with its article, meant to be put in a message:
+// "a string", "an integer", "an object", and "null" for ValueType::Null.
+inline std::string describeValueType(ValueType type) {
+    switch (type) {
+        case ValueType::Null:    return "null";
+        case ValueType::Boolean: return "a boolean";
+        case ValueType::Int:     return "an integer";
+        case ValueType::Double:  return "a double";
+        case ValueType::String:  return "a string";
+        case ValueType::Object:  return "an object";
+        case ValueType::Array:   return "an array";
+    }
+    return "a type unknown to jsonw";  // not reachable: every type is above
+}
+
 class JsonValue {
 public:
     // ---------- creating ----------
@@ -60,6 +88,26 @@ public:
 
     static JsonValue createEmptyArray() {
         return JsonValue(json_object_new_array());
+    }
+
+    // ---------- asking for the type ----------
+
+    // The type of this value.
+    ValueType valueType() const {
+        return typeOfValue(object_.get());
+    }
+
+    // The type of the value stored under a key.
+    // Throws JsonError if the key does not exist; use hasKey first, or isNull
+    // to tell a JSON null apart.
+    ValueType valueTypeOf(const std::string& key) const {
+        return typeOfValue(findExistingChild(key));
+    }
+
+    // The type of an array element.
+    // Throws JsonError if the index is out of range.
+    ValueType valueTypeAt(size_t index) const {
+        return typeOfValue(findExistingElement(index));
     }
 
     // ---------- reading a JSON object by key ----------
@@ -364,22 +412,49 @@ private:
 
     void requireThisIsObject(const std::string& key) const {
         if (!json_object_is_type(object_.get(), json_type_object)) {
-            throw JsonError("value is not a JSON object, cannot use key '" +
-                            key + "'");
+            throw JsonError("value is " + describeValueType(valueType()) +
+                            ", not a JSON object, cannot use key '" + key + "'");
         }
     }
 
     void requireThisIsArray() const {
         if (!json_object_is_type(object_.get(), json_type_array)) {
-            throw JsonError("value is not a JSON array");
+            throw JsonError("value is " + describeValueType(valueType()) +
+                            ", not a JSON array");
         }
     }
 
     static void requireValueIsOfType(const JsonValue& value, json_type expectedType,
                                      const std::string& expectedTypeName) {
         if (!json_object_is_type(value.object_.get(), expectedType)) {
-            throw JsonError("the given value is not " + expectedTypeName);
+            throw JsonError("the given value is " +
+                            describeValueType(value.valueType()) + ", not " +
+                            expectedTypeName);
         }
+    }
+
+    // ----- the type of a json-c value -----
+
+    static ValueType valueTypeFromJsonType(json_type type) {
+        switch (type) {
+            case json_type_null:    return ValueType::Null;
+            case json_type_boolean: return ValueType::Boolean;
+            case json_type_int:     return ValueType::Int;
+            case json_type_double:  return ValueType::Double;
+            case json_type_string:  return ValueType::String;
+            case json_type_object:  return ValueType::Object;
+            case json_type_array:   return ValueType::Array;
+        }
+        throw JsonError("json-c reported a type unknown to jsonw");
+    }
+
+    // A JSON null is a NULL pointer in a child or an element, which is the same
+    // thing json-c reports as json_type_null for a value of its own.
+    static ValueType typeOfValue(json_object* value) {
+        if (value == NULL) {
+            return ValueType::Null;
+        }
+        return valueTypeFromJsonType(json_object_get_type(value));
     }
 
     // ----- checks on a child or element (a JSON null is a NULL pointer here) -----
@@ -395,7 +470,10 @@ private:
     static void requireType(const std::string& whatIsChecked, json_object* value,
                             json_type expectedType) {
         if (!json_object_is_type(value, expectedType)) {
-            throw JsonError(whatIsChecked + " has a different type than expected");
+            throw JsonError(whatIsChecked + " is " +
+                            describeValueType(typeOfValue(value)) + ", but " +
+                            describeValueType(valueTypeFromJsonType(expectedType)) +
+                            " was expected");
         }
     }
 
@@ -403,7 +481,9 @@ private:
                                 json_object* value) {
         if (!json_object_is_type(value, json_type_int) &&
             !json_object_is_type(value, json_type_double)) {
-            throw JsonError(whatIsChecked + " has a different type than expected");
+            throw JsonError(whatIsChecked + " is " +
+                            describeValueType(typeOfValue(value)) +
+                            ", but a number was expected");
         }
     }
 
