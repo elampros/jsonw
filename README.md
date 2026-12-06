@@ -114,6 +114,30 @@ It is jsonw's own enum, not json-c's, so it does not change when what is
 underneath does. `Int` covers `getInt`, `getInt64` and `getUnsignedInt32` alike:
 json-c keeps every integer as a signed 64-bit number.
 
+## The keys of an object
+
+When the keys are not known in advance - a section of thresholds, a table keyed
+by name - ask the object what it holds:
+
+```cpp
+JsonValue thresholds = config.getObject("thresholds");
+
+std::vector<std::string> keys = thresholds.keys();   // in document order
+for (size_t index = 0; index < keys.size(); ++index) {
+    if (thresholds.valueTypeOf(keys[index]) == jsonw::ValueType::Int) {
+        std::cout << keys[index] << " = " << thresholds.getInt(keys[index]);
+    }
+}
+```
+
+`keys()` lists every key once, in the order it appears in the document, a key
+whose value is `null` included. `keyCount()` answers the same question without
+building the list. Only this object's own keys are listed; nested objects are not
+walked into.
+
+The other use is the opposite one: telling someone that a key in their config
+file is not a key the program knows, instead of ignoring it silently.
+
 ## Number limits
 
 json-c stores every integer as a signed 64-bit value, and 0.11 has no unsigned
@@ -192,7 +216,7 @@ work. Each id matches a `TT_KNOWN_*` tag in `tests/test_json_value.cpp`.
 | BUG-7 | On json-c 0.11 only, doubles pass through `snprintf("%f")`, so `1e-10` is written as `0.000000`. Fixable with a custom serialiser, which 0.11 supports. |
 
 Missing on purpose for now, to be added: reading and building nested arrays
-(`getArrayAt`, `appendArray`), iterating an object's keys, and removing a key.
+(`getArrayAt`, `appendArray`), and removing a key.
 
 While BUG-1 is open, the test that documents it leaks on purpose, so run
 sanitizer builds with `ASAN_OPTIONS=detect_leaks=0`.

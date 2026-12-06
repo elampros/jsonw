@@ -20,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace jsonw {
 
@@ -280,6 +281,31 @@ public:
         insertChild(key, arrayToInsert);
     }
 
+    // ---------- the keys of an object ----------
+
+    // All the keys of this object, in the order they appear in the document.
+    // A key whose value is JSON null is in the list like any other.
+    std::vector<std::string> keys() const {
+        requireThisIsObject();
+
+        std::vector<std::string> collectedKeys;
+        collectedKeys.reserve(keyCount());
+
+        json_object_iterator current = json_object_iter_begin(object_.get());
+        const json_object_iterator behindLast = json_object_iter_end(object_.get());
+        while (!json_object_iter_equal(&current, &behindLast)) {
+            collectedKeys.push_back(std::string(json_object_iter_peek_name(&current)));
+            json_object_iter_next(&current);
+        }
+        return collectedKeys;
+    }
+
+    // How many keys this object has.
+    size_t keyCount() const {
+        requireThisIsObject();
+        return static_cast<size_t>(json_object_object_length(object_.get()));
+    }
+
     // ---------- reading a JSON array by position ----------
 
     size_t arraySize() const {
@@ -409,6 +435,13 @@ private:
     }
 
     // ----- checks on this value -----
+
+    void requireThisIsObject() const {
+        if (!json_object_is_type(object_.get(), json_type_object)) {
+            throw JsonError("value is " + describeValueType(valueType()) +
+                            ", not a JSON object");
+        }
+    }
 
     void requireThisIsObject(const std::string& key) const {
         if (!json_object_is_type(object_.get(), json_type_object)) {
