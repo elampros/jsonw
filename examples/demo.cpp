@@ -1,6 +1,9 @@
 #include "jsonw/json_value.hpp"
 
+#include <algorithm>
 #include <iostream>
+#include <string>
+#include <vector>
 
 using jsonw::JsonError;
 using jsonw::JsonValue;
@@ -77,6 +80,39 @@ void testAskingForTheType() {
         root.getString("port");
     } catch (const JsonError& error) {
         std::cout << "expected error: " << error.what() << std::endl;
+    }
+}
+
+void testKeysOfAnObject() {
+    JsonValue root = JsonValue::parseFromText(
+        "{ \"thresholds\": { \"cpu\": 80, \"ram\": 90, \"label\": \"high\" } }");
+
+    JsonValue thresholds = root.getObject("thresholds");
+    std::cout << "the section has " << thresholds.keyCount() << " keys"
+              << std::endl;
+
+    // The keys are not known in advance, so they are asked for, and the type of
+    // each one is asked for too:
+    std::vector<std::string> keys = thresholds.keys();
+    for (size_t index = 0; index < keys.size(); ++index) {
+        const std::string& key = keys[index];
+        std::cout << "  " << key << " is "
+                  << jsonw::describeValueType(thresholds.valueTypeOf(key));
+        if (thresholds.valueTypeOf(key) == jsonw::ValueType::Int) {
+            std::cout << " = " << thresholds.getInt(key);
+        }
+        std::cout << std::endl;
+    }
+
+    // The other way round: a key the program does not know about.
+    std::vector<std::string> knownKeys;
+    knownKeys.push_back("cpu");
+    knownKeys.push_back("ram");
+    for (size_t index = 0; index < keys.size(); ++index) {
+        if (std::find(knownKeys.begin(), knownKeys.end(), keys[index]) ==
+            knownKeys.end()) {
+            std::cout << "unknown key in the file: " << keys[index] << std::endl;
+        }
     }
 }
 
@@ -289,6 +325,8 @@ int main() {
     testCreating();
     std::cout << "--- asking for the type ---" << std::endl;
     testAskingForTheType();
+    std::cout << "--- the keys of an object ---" << std::endl;
+    testKeysOfAnObject();
     std::cout << "--- reading arrays ---" << std::endl;
     testReadingArrays();
     std::cout << "--- creating arrays ---" << std::endl;

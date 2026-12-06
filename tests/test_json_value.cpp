@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using jsonw::JsonError;
 using jsonw::JsonValue;
@@ -184,6 +185,60 @@ static void testWritingObjects() {
               root.setArray("bad", JsonValue::createEmptyObject()));
     TT_THROWS("a key cannot be used on an array", "not a JSON object",
               JsonValue::createEmptyArray().setInt("k", 1));
+}
+
+static void testKeysOfAnObject() {
+    TT_SECTION("the keys of an object");
+
+    JsonValue root = JsonValue::parseFromText(
+        "{ \"name\": \"x\", \"port\": 161, \"nothing\": null,"
+        "  \"device\": { \"inner\": 1 } }");
+
+    std::vector<std::string> keys = root.keys();
+    TT_EQ("keyCount counts the keys", static_cast<size_t>(4), root.keyCount());
+    TT_EQ("keys returns one entry per key", static_cast<size_t>(4), keys.size());
+    TT_EQ("keys are in document order, 0", std::string("name"), keys[0]);
+    TT_EQ("keys are in document order, 1", std::string("port"), keys[1]);
+    TT_EQ("a null value is still a key", std::string("nothing"), keys[2]);
+    TT_EQ("keys are in document order, 3", std::string("device"), keys[3]);
+
+    TT_EQ("only this object's keys are listed, not the nested ones",
+          static_cast<size_t>(1), root.getObject("device").keyCount());
+
+    // Every key that comes out can be read back.
+    for (size_t index = 0; index < keys.size(); ++index) {
+        TT_TRUE("a listed key exists: " + keys[index], root.hasKey(keys[index]));
+    }
+
+    JsonValue empty = JsonValue::createEmptyObject();
+    TT_EQ("an empty object has no keys", static_cast<size_t>(0), empty.keyCount());
+    TT_TRUE("keys of an empty object is empty", empty.keys().empty());
+
+    JsonValue built = JsonValue::createEmptyObject();
+    built.setString("second", "b");
+    built.setInt("first", 1);
+    built.setString("second", "c");  // replacing a key keeps its position
+    TT_EQ("a replaced key is not listed twice", static_cast<size_t>(2),
+          built.keyCount());
+    TT_EQ("insertion order is kept", std::string("second"), built.keys()[0]);
+
+    TT_THROWS("keys needs an object", "not a JSON object",
+              JsonValue::createEmptyArray().keys());
+    TT_THROWS("keyCount needs an object", "not a JSON object",
+              JsonValue::parseFromText("{\"a\":[1]}").getArray("a").keyCount());
+
+    // What the keys are for: walking a section whose keys are not known in
+    // advance, with the type asked for rather than guessed.
+    JsonValue thresholds = JsonValue::parseFromText(
+        "{ \"cpu\": 80, \"ram\": 90, \"label\": \"high\" }");
+    int sumOfNumbers = 0;
+    std::vector<std::string> thresholdKeys = thresholds.keys();
+    for (size_t index = 0; index < thresholdKeys.size(); ++index) {
+        if (thresholds.valueTypeOf(thresholdKeys[index]) == jsonw::ValueType::Int) {
+            sumOfNumbers += thresholds.getInt(thresholdKeys[index]);
+        }
+    }
+    TT_EQ("a section with unknown keys can be walked", 170, sumOfNumbers);
 }
 
 static void testArrays() {
@@ -397,6 +452,7 @@ int main() {
     testNullAndTypes();
     testAskingForTheType();
     testWritingObjects();
+    testKeysOfAnObject();
     testArrays();
     testIntegerRanges();
     testParsingErrors();
